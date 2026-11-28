@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { askChat, fetchAiStatus } from '../api'
-import headerMascot from '../assets/agilerto-chatbot.png'
-import assistantEmblem from '../assets/agilerto-mascot.png'
+import headerMascot from '../assets/agilerto-chat-header.png'
+import assistantEmblem from '../assets/agilerto-assistant-avatar.png'
 import { clock } from '../time'
 import ExternalLink from './ExternalLink'
 import StatusBadge from './StatusBadge'
@@ -96,8 +96,10 @@ const OUTCOME_TITLE = {
 function AssistantRow({ children }) {
   return (
     <div className="grid grid-cols-[36px_minmax(0,1fr)] items-start gap-2">
-      <img src={assistantEmblem} alt="" width={36} height={36}
-        className="size-[36px] rounded-full bg-[#2563EB] object-contain p-1" />
+      <div className="grid size-[36px] place-items-center rounded-full bg-[#2563EB]">
+        <img src={assistantEmblem} alt="" width={28} height={28}
+          className="size-[28px] object-contain drop-shadow-[0_2px_2px_#0f172a99]" />
+      </div>
       {children}
     </div>
   )
@@ -250,7 +252,8 @@ export default function ChatPanel({ location, dash, onCite, onSelectFacility }) 
   return (
     <section aria-labelledby="assistant-heading" className="space-y-3">
       <header className="flex items-center gap-3">
-        <img src={headerMascot} alt="" width={52} height={52} className="size-[52px] shrink-0 object-contain" />
+        <img src={headerMascot} alt="" width={52} height={52}
+          className="size-[52px] shrink-0 object-contain drop-shadow-[0_1px_2px_#0f172a4d]" />
         <div>
           <p className="text-xs font-bold uppercase tracking-wide text-muted">Your disaster information assistant</p>
           <h2 id="assistant-heading" className="text-xl font-bold">Ask Agilerto</h2>

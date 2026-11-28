@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { askChat, fetchAiStatus } from '../api'
+import headerMascot from '../assets/agilerto-chatbot.png'
+import assistantEmblem from '../assets/agilerto-mascot.png'
 import { clock } from '../time'
 import ExternalLink from './ExternalLink'
 import StatusBadge from './StatusBadge'
@@ -89,6 +91,16 @@ const OUTCOME_TITLE = {
   no_advisories: 'No saved advisory (this is not the same as no warning)',
   not_in_sources: 'Not in saved data',
   busy: 'Please wait',
+}
+
+function AssistantRow({ children }) {
+  return (
+    <div className="grid grid-cols-[36px_minmax(0,1fr)] items-start gap-2">
+      <img src={assistantEmblem} alt="" width={36} height={36}
+        className="size-[36px] rounded-full bg-[#2563EB] object-contain p-1" />
+      {children}
+    </div>
+  )
 }
 
 function AssistantMessage({ msg, onSelectFacility }) {
@@ -236,7 +248,14 @@ export default function ChatPanel({ location, dash, onCite, onSelectFacility }) 
   }
 
   return (
-    <section aria-label="Ask the assistant" className="space-y-3">
+    <section aria-labelledby="assistant-heading" className="space-y-3">
+      <header className="flex items-center gap-3">
+        <img src={headerMascot} alt="" width={52} height={52} className="size-[52px] shrink-0 object-contain" />
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wide text-muted">Your disaster information assistant</p>
+          <h2 id="assistant-heading" className="text-xl font-bold">Ask Agilerto</h2>
+        </div>
+      </header>
       <div className="space-y-1 rounded-md border border-line bg-white p-3">
         <StatusBadge dash={dash} />
         <AiBadge ai={ai} />
@@ -245,37 +264,45 @@ export default function ChatPanel({ location, dash, onCite, onSelectFacility }) 
 
       <div ref={scroller} role="log" aria-live="polite" aria-label="Conversation" className="max-h-[55vh] min-h-40 space-y-3 overflow-y-auto pr-1">
         {messages.length === 0 && (
-          <div className="space-y-2 rounded-md border border-dashed border-line p-3">
-            <p>Ask about nearby help, the weather, recent earthquakes, hotlines, or safety tips. English, Tagalog, and Taglish all work.</p>
-            <ul className="flex flex-wrap gap-2">
-              {SUGGESTIONS.map((s) => (
-                <li key={s}>
-                  <button type="button" onClick={() => send(s)} disabled={loading}
-                    className="min-h-11 rounded-md border border-brand px-3 text-left text-brand hover:bg-brand hover:text-white disabled:opacity-60">
-                    {s}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <AssistantRow>
+            <div className="space-y-2 rounded-md border border-dashed border-line p-3">
+              <p>Ask about nearby help, the weather, recent earthquakes, hotlines, or safety tips. English, Tagalog, and Taglish all work.</p>
+              <ul className="flex flex-wrap gap-2">
+                {SUGGESTIONS.map((s) => (
+                  <li key={s}>
+                    <button type="button" onClick={() => send(s)} disabled={loading}
+                      className="min-h-11 rounded-md border border-brand px-3 text-left text-brand hover:bg-brand hover:text-white disabled:opacity-60">
+                      {s}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </AssistantRow>
         )}
 
         {messages.map((m, i) =>
           m.role === 'user' ? (
             <div key={i} className="ml-8 rounded-md bg-brand p-3 text-white"><p className="whitespace-pre-wrap">{m.text}</p></div>
-          ) : m.error ? (
-            <p key={i} data-assistant role="alert" className="rounded-md border-2 border-red-300 bg-red-50 p-3 text-red-950">{m.error}</p>
           ) : (
-            <AssistantMessage key={i} msg={m} onSelectFacility={onSelectFacility} />
+            <AssistantRow key={i}>
+              {m.error ? (
+                <p data-assistant role="alert" className="rounded-md border-2 border-red-300 bg-red-50 p-3 text-red-950">{m.error}</p>
+              ) : (
+                <AssistantMessage msg={m} onSelectFacility={onSelectFacility} />
+              )}
+            </AssistantRow>
           ),
         )}
 
         {loading && (
-          <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-white p-3">
-            <span>Searching saved data and asking the local AI… {elapsed} s</span>
-            <button type="button" onClick={() => abortRef.current?.abort()} className="min-h-11 rounded-md border border-line px-3 font-bold">Cancel</button>
-            {elapsed > 20 && <span className="w-full text-sm text-muted">The first answer can take a while while the model loads.</span>}
-          </div>
+          <AssistantRow>
+            <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-white p-3">
+              <span>Searching saved data and asking the local AI… {elapsed} s</span>
+              <button type="button" onClick={() => abortRef.current?.abort()} className="min-h-11 rounded-md border border-line px-3 font-bold">Cancel</button>
+              {elapsed > 20 && <span className="w-full text-sm text-muted">The first answer can take a while while the model loads.</span>}
+            </div>
+          </AssistantRow>
         )}
       </div>
 

@@ -1148,7 +1148,7 @@ h1 span { color: var(--blue); }
 
 
 /* ═══ Responsive: Mobile (< 768px) ═══ */
-@media (max-width: 767px) {
+@media (width < 768px) {
   .mobile-only { display: flex !important; }
   .desktop-only { display: none !important; }
 
@@ -1165,12 +1165,10 @@ h1 span { color: var(--blue); }
   .hotline-button span { display: none; }
 
   .page-shell { padding: 16px 14px 16px; }
-  .intro-column { padding: 2px 0 0; }
   h1 { font-size: 32px; }
   .lead { font-size: 13.5px; }
-  .chat-panel { padding: 14px; height: 520px; min-height: 480px; }
+  .chat-panel { padding: 14px; }
   .chat-heading h2 { font-size: 18px; }
-  .suggestions { grid-template-columns: 1fr; }
   .message { max-width: 92%; }
   .page-heading { align-items: flex-start; }
   .page-heading h1 { font-size: 24px; }
@@ -1335,17 +1333,47 @@ body:has(dialog[open]) { overflow: hidden; }
 @media (min-width: 768px) and (max-width: 875px) {
   .hotline-button span, .brand strong { display: none; }
 }
-@media (max-width: 767px) {
+@media (width < 768px) {
   .app { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
   .bottom-nav { height: calc(60px + env(safe-area-inset-bottom, 0px)); }
   .disclaimer { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
-  .chat-panel { height: 560px; }
   .location-chevron, .online-pill > svg { display: none; }
   .hotline-button { min-width: 40px; justify-content: center; }
   .location-label { max-width: 105px; }
   .location-fields { grid-template-columns: minmax(0, 1fr) minmax(96px, auto); }
   .location-action { grid-column: 1 / -1; }
   .guide-drawer { width: 100%; }
+
+  .home-page { padding-inline: 16px; }
+  .home-page .hero-grid { display: flex; flex-direction: column; gap: 12px; }
+  .home-page .intro-column { order: 2; padding: 0; }
+  .home-page .intro-column > :is(.civic-kicker, h1, .lead) { display: none; }
+  .home-page .situation-card { max-width: none; }
+  .home-page .situation-item { min-height: 44px; padding-block: 6px; }
+
+  .home-page .chat-panel {
+    order: 1;
+    height: clamp(400px, calc(100svh - 195px), 500px);
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .home-page .suggestions {
+    display: flex;
+    flex-shrink: 0;
+    overflow-x: auto;
+    padding: 4px;
+  }
+
+  .home-page .suggestions button {
+    flex: 0 0 auto;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+  .home-page .taglish-button,
+  .home-page .chat-form button { min-height: 44px; }
+  .home-page .chat-form input { font-size: 16px; }
 }
 @media (max-width: 420px) {
   .brand strong { display: none; }

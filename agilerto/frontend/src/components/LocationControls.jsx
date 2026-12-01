@@ -1,26 +1,37 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { LocateFixed } from 'lucide-react'
 import { PLACES, RADIUS_OPTIONS } from '../constants'
 
 const GEO_ERRORS = {
-  1: 'Location permission was denied. Choose your city below or tap the map.',
-  2: 'Your device could not determine its location. Choose your city below or tap the map.',
+  1: 'Location permission was denied. Choose your city or tap the map.',
+  2: 'Your device could not determine its location. Choose your city or tap the map.',
   3: 'Finding your location timed out. Try again, choose your city, or tap the map.',
 }
 
 export default function LocationControls({ location, radius, onLocate, onRadius }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const gpsRequest = useRef(null)
+
+  useEffect(() => {
+    gpsRequest.current = null
+    setBusy(false)
+    return () => { gpsRequest.current = null }
+  }, [location])
 
   function useMyLocation() {
     setError('')
     if (!navigator.geolocation || !window.isSecureContext) {
       // Browsers only allow GPS on https or localhost, not on a plain http LAN address.
-      setError('GPS is not available on this connection. Choose your city below or tap the map.')
+      setError('GPS is not available on this connection. Choose your city or tap the map.')
       return
     }
     setBusy(true)
+    const request = {}
+    gpsRequest.current = request
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (gpsRequest.current !== request) return
         setBusy(false)
         onLocate({
           lat: pos.coords.latitude,
@@ -30,6 +41,7 @@ export default function LocationControls({ location, radius, onLocate, onRadius 
         })
       },
       (err) => {
+        if (gpsRequest.current !== request) return
         setBusy(false)
         setError(GEO_ERRORS[err.code] || GEO_ERRORS[2])
       },
@@ -37,49 +49,38 @@ export default function LocationControls({ location, radius, onLocate, onRadius 
     )
   }
 
-  const select = 'min-h-11 w-full rounded-md border border-line bg-white px-3 text-base'
+  const selectedCity = ['default', 'manual'].includes(location.source) ? location.label : ''
 
   return (
-    <section aria-label="Choose location" className="space-y-2">
-      <div className="flex flex-wrap items-end gap-3">
-        <button
-          type="button"
-          onClick={useMyLocation}
-          disabled={busy}
-          className="min-h-11 w-full rounded-md bg-brand px-4 font-bold text-white hover:bg-brand-dark disabled:opacity-60 sm:w-auto"
-        >
-          {busy ? 'Finding you…' : 'Use my location'}
+    <section aria-label="Choose location" className="location-controls">
+      <div className="location-fields">
+        <button type="button" className="location-action" onClick={useMyLocation} disabled={busy}>
+          <LocateFixed size={17} aria-hidden="true" />{busy ? 'Finding you…' : 'Use my location'}
         </button>
 
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm text-muted sm:flex-none">
-          Or choose a city
-          <select
-            className={select}
-            value={location.source === 'manual' ? location.label : ''}
-            onChange={(e) => {
-              const p = PLACES.find((x) => x.name === e.target.value)
-              if (p) onLocate({ lat: p.lat, lng: p.lng, label: p.name, source: 'manual' })
-            }}
-          >
-            <option value="" disabled>Select…</option>
-            {PLACES.map((p) => <option key={p.name}>{p.name}</option>)}
+        <div className="location-field">
+          <label htmlFor="city-select">City / Municipality</label>
+          <select id="city-select" value={selectedCity} onChange={(event) => {
+            const place = PLACES.find((entry) => entry.name === event.target.value)
+            if (place) {
+              setError('')
+              onLocate({ lat: place.lat, lng: place.lng, label: place.name, source: 'manual' })
+            }
+          }}>
+            <option value="" disabled>Select a city or municipality</option>
+            {PLACES.map((place) => <option key={place.name}>{place.name}</option>)}
           </select>
-        </label>
+        </div>
 
-        <label className="flex flex-col gap-1 text-sm text-muted">
-          Search radius
-          <select className={select} value={radius} onChange={(e) => onRadius(Number(e.target.value))}>
-            {RADIUS_OPTIONS.map((r) => <option key={r} value={r}>{r} km</option>)}
+        <div className="location-field">
+          <label htmlFor="radius-select">Search radius</label>
+          <select id="radius-select" value={radius} onChange={(event) => onRadius(Number(event.target.value))}>
+            {RADIUS_OPTIONS.map((option) => <option key={option} value={option}>{option} km</option>)}
           </select>
-        </label>
+        </div>
       </div>
-
-      <p className="text-sm text-muted" aria-live="polite">
-        {location.source === 'default'
-          ? <>Showing <strong className="text-ink">{location.label}</strong> by default. Use your location or tap the map to search elsewhere.</>
-          : <>Searching around <strong className="text-ink">{location.label}</strong>.</>}
-      </p>
-      {error && <p role="alert" className="text-sm font-bold text-alarm">{error}</p>}
+      <p className="facility-caption">Tap the map to search around a pin.</p>
+      {error && <p className="facility-notice" role="alert">{error}</p>}
     </section>
   )
 }

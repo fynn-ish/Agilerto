@@ -16,7 +16,7 @@ async function getJson(url, signal) {
 export async function fetchFacilities({ lat, lng, radius }, signal) {
   const key = `cache:facilities:${lat.toFixed(2)},${lng.toFixed(2)},${radius}`
   try {
-    const data = await getJson(`/api/facilities?lat=${lat}&lng=${lng}&radius_km=${radius}`, signal)
+    const data = await getJson(`/api/facilities?lat=${lat}&lng=${lng}&radius_km=${radius}&limit=500`, signal)
     write(key, { data, savedAt: new Date().toISOString() })
     return { data, fromCache: false }
   } catch (err) {
@@ -35,6 +35,23 @@ export async function fetchHotlines() {
   } catch {
     return read('cache:hotlines')?.numbers ?? null
   }
+}
+
+export async function fetchSafetyGuides(signal) {
+  const key = 'cache:safety-guides'
+  try {
+    const data = await getJson('/api/safety-guides', signal)
+    write(key, data)
+    return data.guides
+  } catch (err) {
+    if (err.name === 'AbortError') throw err
+    return read(key)?.guides ?? []
+  }
+}
+
+export async function fetchHealth(signal) {
+  const data = await getJson('/api/health', signal)
+  return data.status === 'ok'
 }
 
 // Weather + earthquakes + sync status for a location. Mirrored to localStorage like facilities.
@@ -77,11 +94,11 @@ export async function askChat({ question, lat, lng }, signal) {
 }
 
 // Is the local AI (Ollama) running, and is the model installed?
-export async function fetchAiStatus() {
-  try { return await getJson('/api/ai/status') } catch { return null }
+export async function fetchAiStatus(signal) {
+  try { return await getJson('/api/ai/status', signal) } catch { return null }
 }
 
 // Which map tiles can be used: a local offline file if the backend has a usable one, otherwise online tiles.
-export async function fetchTilesInfo() {
-  try { return await getJson('/api/tiles/info') } catch { return null }
+export async function fetchTilesInfo(signal) {
+  try { return await getJson('/api/tiles/info', signal) } catch { return null }
 }

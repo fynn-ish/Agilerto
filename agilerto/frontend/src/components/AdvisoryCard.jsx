@@ -1,3 +1,4 @@
+import { ArrowRight, Bell, Info } from 'lucide-react'
 import { clock, timeAgo } from '../time'
 import ExternalLink from './ExternalLink'
 import Freshness from './Freshness'
@@ -13,15 +14,23 @@ function levelLabel(a) {
   return `${a.severity} alert`
 }
 
-export default function AdvisoryCard({ advisories, nowMs }) {
+export default function AdvisoryCard({ advisories, nowMs, onView }) {
   const { items, has_data: hasData, stale, fetched_at: fetchedAt, sources } = advisories
   const alerts = items.filter((a) => a.category !== 'status')
   const statuses = items.filter((a) => a.category === 'status')
 
   return (
-    <article className="rounded-md border border-line bg-white p-4">
-      <h3 className="text-lg font-bold">Advisories</h3>
-      <p className="text-sm text-muted">PAGASA bulletin status and automated GDACS alerts for the Philippines.</p>
+    <article className="advisories-card">
+      <div className="card-title-row">
+        <div className="advisory-heading-group">
+          <h2><Bell size={20} /> Official Advisories</h2>
+          <span className={`severity-pill ${alerts.length ? 'advisory' : stale ? 'offline' : 'normal'}`}>
+            {!hasData ? 'UNAVAILABLE' : alerts.length ? `${alerts.length} SAVED ${alerts.length === 1 ? 'ALERT' : 'ALERTS'}` : stale ? 'STALE DATA' : 'SAVED REPORTS'}
+          </span>
+        </div>
+        {onView && <button type="button" onClick={onView}>View Advisories <ArrowRight size={15} /></button>}
+      </div>
+      <p className="update-description">PAGASA bulletin status and automated GDACS alerts for the Philippines.</p>
 
       {!hasData ? (
         <p className="pt-2">
@@ -39,7 +48,7 @@ export default function AdvisoryCard({ advisories, nowMs }) {
           ))}
 
           {alerts.length === 0 ? (
-            <p className="pt-2 text-sm">No active GDACS alerts for the Philippines are saved.</p>
+            <p className="advisory-note"><Info size={17} /> No active GDACS alerts for the Philippines are saved.</p>
           ) : (
             <ul className="mt-2 space-y-2">
               {alerts.map((a) => (

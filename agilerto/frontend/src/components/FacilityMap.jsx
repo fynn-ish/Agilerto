@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
+import { LocateFixed } from 'lucide-react'
 import { TILE_ATTRIBUTION, TILE_URL, TYPE_BY_KEY } from '../constants'
 
 function facilityIcon(f, selected, cited = false) {
@@ -47,7 +48,8 @@ export default function FacilityMap({ center, radiusKm, facilities, selectedId, 
 
   // Create the map once.
   useEffect(() => {
-    const map = L.map(elRef.current, { zoomControl: true }).setView([center.lat, center.lng], 13)
+    // Leaflet's zoom transition can outlive the map when the user changes views.
+    const map = L.map(elRef.current, { zoomControl: true, zoomAnimation: false }).setView([center.lat, center.lng], 13)
     layersRef.current.markers.addTo(map)
     map.on('click', (e) => onPickRef.current({ lat: e.latlng.lat, lng: e.latlng.lng }))
     mapRef.current = map
@@ -93,9 +95,10 @@ export default function FacilityMap({ center, radiusKm, facilities, selectedId, 
       interactive: false,
     }).addTo(map)
     L_.ring = L.circle([center.lat, center.lng], {
-      radius: radiusKm * 1000, color: '#17212b', weight: 1.5, dashArray: '6 6', fillOpacity: 0.04, interactive: false,
+      radius: radiusKm * 1000, className: 'search-radius-ring', color: '#1d4ed8', weight: 2,
+      dashArray: '6 6', fillOpacity: 0.07, interactive: false,
     }).addTo(map)
-    map.fitBounds(L_.ring.getBounds(), { padding: [12, 12] })
+    map.fitBounds(L_.ring.getBounds(), { padding: [12, 12], animate: false })
   }, [center.lat, center.lng, radiusKm])
 
   // Facility markers.
@@ -119,8 +122,8 @@ export default function FacilityMap({ center, radiusKm, facilities, selectedId, 
       marker.setIcon(facilityIcon(facility, on, citedIds?.has(id)))
       marker.setZIndexOffset(on ? 1000 : citedIds?.has(id) ? 500 : 0)
       if (on) {
+        mapRef.current?.panTo(marker.getLatLng(), { animate: false })
         marker.openPopup()
-        mapRef.current?.panTo(marker.getLatLng())
       }
     })
   }, [selectedId, facilities, citedIds])
@@ -128,22 +131,27 @@ export default function FacilityMap({ center, radiusKm, facilities, selectedId, 
   // When the assistant cites places, make sure they are all in view.
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !citedIds?.size) return
+    if (!map || selectedId || !citedIds?.size) return
     const pts = [[center.lat, center.lng]]
     citedIds.forEach((id) => {
       const m = markerById.current.get(id)
       if (m) pts.push([m.facility.lat, m.facility.lng])
     })
-    if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 16 })
+    if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 16, animate: false })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [citedIds])
 
   return (
-    <div
-      ref={elRef}
-      className="map-surface h-full min-h-72 w-full rounded-md border border-line"
-      role="application"
-      aria-label="Map of nearby facilities. Tap the map to set your location."
-    />
+    <>
+      <div ref={elRef} className="map-surface" role="application"
+        aria-label={`Map of nearby facilities within ${radiusKm} km. Tap the map to set your location.`} />
+      <button type="button" className="map-recenter" aria-label="Show entire search radius"
+        onClick={() => {
+          const ring = layersRef.current.ring
+          if (ring) mapRef.current?.fitBounds(ring.getBounds(), { padding: [12, 12], animate: false })
+        }}>
+        <LocateFixed size={18} aria-hidden="true" />
+      </button>
+    </>
   )
 }

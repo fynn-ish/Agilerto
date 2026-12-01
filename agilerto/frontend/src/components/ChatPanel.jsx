@@ -1,37 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, Send, ShieldAlert } from 'lucide-react'
 import { askChat, fetchAiStatus } from '../api'
 import headerMascot from '../assets/agilerto-chat-header.png'
 import assistantEmblem from '../assets/agilerto-assistant-avatar.png'
 import { clock } from '../time'
 import ExternalLink from './ExternalLink'
-import StatusBadge from './StatusBadge'
+
 
 const SUGGESTIONS = [
-  'Where is the nearest hospital?',
-  'Nearest evacuation center',
-  "What's the weather now?",
-  'Recent earthquakes near me',
-  'What should I do during an earthquake?',
-  'Any advisories or warnings?',
-  'Latest news about the typhoon',
-  'Emergency hotlines',
-  'Saan ang pinakamalapit na ospital?',
+  "What's the latest weather update?",
+  'Find nearby emergency facilities',
+  'Are there recent earthquakes?',
+  'What should I do during a typhoon?',
 ]
+const TAGLISH_PROMPT = 'Paano maghanda para sa lindol?'
 
 const KIND_LABEL = { facility: 'Place', hotline: 'Hotline', guide: 'Safety guide', weather: 'Weather', quake: 'Earthquake', advisory: 'Advisory', news: 'News' }
 const CITE_SPLIT = /(\[\d+(?:\s*,\s*\d+)*\])/g
 const CITE_ONE = /^\[(\d+(?:\s*,\s*\d+)*)\]$/
 
 function AiBadge({ ai }) {
-  if (!ai) return <span className="text-sm text-muted">Checking the AI…</span>
-  const ready = ai.running && ai.model_installed
+  const ready = ai?.running && ai.model_installed
+  const label = ai === undefined ? 'Checking AI' : ready ? 'AI Ready' : ai ? 'Saved records' : 'AI unavailable'
+  const detail = ready ? ai.model : ai?.message || 'The assistant service could not be reached.'
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm">
-      <span aria-hidden="true" className={`inline-block h-3 w-3 rounded-full ${ready ? 'bg-evac' : 'bg-amber-600'}`} />
-      <span className="font-bold">{ready ? `AI ready` : 'AI not ready'}</span>
-      <span className="text-muted">
-        {ready ? ai.model : ai.running ? ai.message : 'Start Ollama. Answers will show saved records only.'}
-      </span>
+    <span className={`chat-status${ready ? '' : ' offline'}`} role="status" title={detail}>
+      <span className={`status-dot ${ready ? 'online' : 'offline'}`} aria-hidden="true" />
+      {label}
     </span>
   )
 }
@@ -95,12 +90,9 @@ const OUTCOME_TITLE = {
 
 function AssistantRow({ children }) {
   return (
-    <div className="grid grid-cols-[36px_minmax(0,1fr)] items-start gap-2">
-      <div className="grid size-[36px] place-items-center rounded-full bg-[#2563EB]">
-        <img src={assistantEmblem} alt="" width={28} height={28}
-          className="size-[28px] object-contain drop-shadow-[0_2px_2px_#0f172a99]" />
-      </div>
-      {children}
+    <div className="message assistant">
+      <img src={assistantEmblem} alt="" width={36} height={36} />
+      <div className="message-content">{children}</div>
     </div>
   )
 }
@@ -108,25 +100,30 @@ function AssistantRow({ children }) {
 function AssistantMessage({ msg, onSelectFacility }) {
   const r = msg.result
   const [active, setActive] = useState(null)
+  const sources = useRef(null)
   const emergency = r.outcome === 'emergency'
-  const flagged = ['ai_unavailable', 'fallback', 'busy'].includes(r.outcome)
   const distress = r.outcome === 'distress'
 
   function cite(n) {
     setActive(n)
+    if (sources.current) sources.current.open = true
     const c = r.citations.find((x) => x.n === n)
     if (c?.facility) onSelectFacility(c.facility)
   }
 
-  const box = emergency
-    ? 'border-alarm bg-red-50'
-    : distress ? 'border-sky-400 bg-sky-50'
-    : flagged ? 'border-amber-500 bg-amber-50' : 'border-line bg-white'
+  const guarded = emergency || distress || r.outcome === 'refused'
 
   return (
-    <div data-assistant className={`rounded-md border-2 p-3 ${box}`}>
-      {OUTCOME_TITLE[r.outcome] && <p className={`pb-1 text-sm font-bold ${emergency ? 'text-alarm' : ''}`}>{OUTCOME_TITLE[r.outcome]}</p>}
-      <AnswerText text={r.answer} onCite={cite} />
+    <div data-assistant>
+      <div className={guarded ? 'refusal-card' : 'assistant-bubble'}>
+        {OUTCOME_TITLE[r.outcome] && (
+          <div className={guarded ? 'refusal-header' : 'answer-heading'}>
+            {guarded && <ShieldAlert size={18} />}
+            <strong>{OUTCOME_TITLE[r.outcome]}</strong>
+          </div>
+        )}
+        <AnswerText text={r.answer} onCite={cite} />
+      </div>
 
       {(emergency || distress || ['refused', 'no_sources', 'not_in_sources', 'no_advisories'].includes(r.outcome)) && (
         <Hotlines numbers={r.emergency_numbers} calm={distress} />
@@ -141,8 +138,8 @@ function AssistantMessage({ msg, onSelectFacility }) {
       ))}
 
       {r.citations.length > 0 && (
-        <details open className="mt-3">
-          <summary className="min-h-8 cursor-pointer text-sm font-bold">Sources ({r.citations.length})</summary>
+        <details ref={sources} className="chat-sources">
+          <summary className="citation-pill mono">Sources ({r.citations.length})</summary>
           <ul className="space-y-1.5 pt-1">
             {r.citations.map((c) => (
               <li key={c.n}>
@@ -169,7 +166,7 @@ function AssistantMessage({ msg, onSelectFacility }) {
       )}
 
       <p className="pt-2 text-xs text-muted">
-        {r.as_of ? `Live data as of ${clock(r.as_of)}` : 'Based on saved reference data'}
+        {r.as_of ? `Data as of ${clock(r.as_of)}` : 'Based on saved reference data'}
         {' · '}{r.online ? 'Online' : 'Offline'}
         {r.model && <> · {r.model}</>}
         {' · '}{(r.elapsed_ms / 1000).toFixed(1)} s
@@ -178,152 +175,145 @@ function AssistantMessage({ msg, onSelectFacility }) {
   )
 }
 
-export default function ChatPanel({ location, dash, onCite, onSelectFacility }) {
+export default function ChatPanel({ location, onCite, onSelectFacility, navigate }) {
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [elapsed, setElapsed] = useState(0)
-  const [ai, setAi] = useState(null)
+  const [ai, setAi] = useState(undefined)
   const abortRef = useRef(null)
   const scroller = useRef(null)
 
   useEffect(() => {
-    let alive = true
-    const check = () => fetchAiStatus().then((s) => alive && setAi(s ?? { running: false, model_installed: false, model: '', message: 'Cannot reach the server.' }))
-    check()
-    const id = setInterval(check, 30_000)
-    return () => { alive = false; clearInterval(id) }
+    let controller
+    function checkAi() {
+      controller?.abort()
+      const current = new AbortController()
+      controller = current
+      fetchAiStatus(current.signal).then((status) => {
+        if (!current.signal.aborted) setAi(status)
+      })
+    }
+    checkAi()
+    const poll = setInterval(checkAi, 30_000)
+    window.addEventListener('online', checkAi)
+    return () => {
+      controller?.abort()
+      abortRef.current?.abort()
+      clearInterval(poll)
+      window.removeEventListener('online', checkAi)
+    }
   }, [])
 
   useEffect(() => {
     if (!loading) return undefined
-    setElapsed(0)
-    const id = setInterval(() => setElapsed((e) => e + 1), 1000)
-    return () => clearInterval(id)
+    const tick = setInterval(() => setElapsed((value) => value + 1), 1000)
+    return () => clearInterval(tick)
   }, [loading])
 
   useEffect(() => {
     const box = scroller.current
     if (!box) return
-    const last = messages[messages.length - 1]
-    if (last?.role === 'assistant' && !loading) {
-      // A new answer: show its first line (for emergencies that is "Call 911"), not its last.
-      const cards = box.querySelectorAll('[data-assistant]')
-      const el = cards[cards.length - 1]
-      if (el) box.scrollTo({ top: el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 4 })
+    if (messages.at(-1)?.role === 'assistant' && !loading) {
+      const el = box.querySelectorAll('[data-assistant]')
+      const last = el[el.length - 1]
+      if (last) box.scrollTop += last.getBoundingClientRect().top - box.getBoundingClientRect().top - 4
     } else {
-      box.scrollTo({ top: box.scrollHeight })
+      box.scrollTop = box.scrollHeight
     }
   }, [messages, loading])
 
   async function send(text) {
     const question = text.trim()
-    if (!question || loading) return
+    if (!question || abortRef.current) return
+    const controller = new AbortController()
+    abortRef.current = controller
+    const timeout = setTimeout(() => controller.abort(), 200_000)
     setInput('')
-    setMessages((m) => [...m, { role: 'user', text: question }])
+    setMessages((previous) => [...previous, { role: 'user', text: question }])
+    setElapsed(0)
     setLoading(true)
-    const ctrl = new AbortController()
-    abortRef.current = ctrl
-    const timeout = setTimeout(() => ctrl.abort('timeout'), 200_000)
     try {
-      const result = await askChat({ question, lat: location.lat, lng: location.lng }, ctrl.signal)
-      setMessages((m) => [...m, { role: 'assistant', result }])
-      onCite(result.citations.filter((c) => c.facility).map((c) => c.facility))
-      fetchAiStatus().then((s) => s && setAi(s))
-    } catch (err) {
-      const stopped = err.name === 'AbortError'
-      const slowDown = err.status === 429
-      setMessages((m) => [...m, {
-        role: 'assistant',
-        error: slowDown
-          ? `Many questions were sent in a short time. Please wait about ${err.retryAfter ?? 60} seconds and try again. If this is an emergency, call 911.`
-          : stopped ? 'Stopped. The assistant took too long or you cancelled.' : 'Could not reach the assistant. Check that the backend is running.',
-      }])
+      const result = await askChat({ question, lat: location.lat, lng: location.lng }, controller.signal)
+      setMessages((previous) => [...previous, { role: 'assistant', result }])
+      onCite(result.citations.flatMap((citation) => citation.facility ? [citation.facility] : []))
+    } catch (error) {
+      const unreachable = error.status == null && !controller.signal.aborted
+      const message = error.status === 429
+        ? `Many questions were sent in a short time. Please wait about ${error.retryAfter ?? 60} seconds and try again. If this is an emergency, call 911.`
+        : controller.signal.aborted ? 'The request was cancelled or timed out.'
+          : 'Could not reach the assistant. For emergencies, call 911.'
+      setMessages((previous) => [...previous, { role: 'assistant', error: message, unreachable }])
     } finally {
       clearTimeout(timeout)
+      abortRef.current = null
       setLoading(false)
     }
   }
 
-  const onKey = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(input) }
-  }
-
   return (
-    <section aria-labelledby="assistant-heading" className="space-y-3">
-      <header className="flex items-center gap-3">
-        <img src={headerMascot} alt="" width={52} height={52}
-          className="size-[52px] shrink-0 object-contain drop-shadow-[0_1px_2px_#0f172a4d]" />
+    <section className="chat-panel" aria-labelledby="assistant-heading">
+      <header className="chat-heading">
+        <img src={headerMascot} width={52} height={52} alt="" />
         <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-muted">Your disaster information assistant</p>
-          <h2 id="assistant-heading" className="text-xl font-bold">Ask Agilerto</h2>
+          <p className="eyebrow">Your disaster information assistant</p>
+          <h2 id="assistant-heading">Ask Agilerto</h2>
         </div>
-      </header>
-      <div className="space-y-1 rounded-md border border-line bg-white p-3">
-        <StatusBadge dash={dash} />
         <AiBadge ai={ai} />
-        <p className="text-sm text-muted">Answering for <strong className="text-ink">{location.label}</strong>.</p>
-      </div>
+      </header>
 
-      <div ref={scroller} role="log" aria-live="polite" aria-label="Conversation" className="max-h-[55vh] min-h-40 space-y-3 overflow-y-auto pr-1">
-        {messages.length === 0 && (
-          <AssistantRow>
-            <div className="space-y-2 rounded-md border border-dashed border-line p-3">
-              <p>Ask about nearby help, the weather, recent earthquakes, hotlines, or safety tips. English, Tagalog, and Taglish all work.</p>
-              <ul className="flex flex-wrap gap-2">
-                {SUGGESTIONS.map((s) => (
-                  <li key={s}>
-                    <button type="button" onClick={() => send(s)} disabled={loading}
-                      className="min-h-11 rounded-md border border-brand px-3 text-left text-brand hover:bg-brand hover:text-white disabled:opacity-60">
-                      {s}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
+      <div ref={scroller} className="messages" role="log" aria-label="Conversation" aria-live="polite">
+        <AssistantRow>
+          <div className="assistant-bubble">
+            <p>Hello! I can help you with weather updates, earthquake information, nearby facilities, and safety guides for {location.label}. What do you need?</p>
+          </div>
+        </AssistantRow>
+        {messages.map((message, index) => message.role === 'user' ? (
+          <div className="message user" key={index}><div className="message-content"><p>{message.text}</p></div></div>
+        ) : (
+          <AssistantRow key={index}>
+            {message.error ? (
+              <div className="refusal-card" data-assistant role="alert">
+                <p>{message.error}</p>
+                {message.unreachable && (
+                  <div className="chat-shortcuts">
+                    <button type="button" className="citation-pill" onClick={() => navigate('guides')}>Open safety guides</button>
+                    <button type="button" className="citation-pill" onClick={() => navigate('help')}>Find nearby help</button>
+                  </div>
+                )}
+              </div>
+            ) : <AssistantMessage msg={message} onSelectFacility={onSelectFacility} />}
           </AssistantRow>
-        )}
-
-        {messages.map((m, i) =>
-          m.role === 'user' ? (
-            <div key={i} className="ml-8 rounded-md bg-brand p-3 text-white"><p className="whitespace-pre-wrap">{m.text}</p></div>
-          ) : (
-            <AssistantRow key={i}>
-              {m.error ? (
-                <p data-assistant role="alert" className="rounded-md border-2 border-red-300 bg-red-50 p-3 text-red-950">{m.error}</p>
-              ) : (
-                <AssistantMessage msg={m} onSelectFacility={onSelectFacility} />
-              )}
-            </AssistantRow>
-          ),
-        )}
-
+        ))}
         {loading && (
           <AssistantRow>
-            <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-white p-3">
-              <span>Searching saved data and asking the local AI… {elapsed} s</span>
-              <button type="button" onClick={() => abortRef.current?.abort()} className="min-h-11 rounded-md border border-line px-3 font-bold">Cancel</button>
-              {elapsed > 20 && <span className="w-full text-sm text-muted">The first answer can take a while while the model loads.</span>}
+            <div className="flex flex-wrap items-center gap-2" role="status">
+              <div className="typing" aria-hidden="true"><span /><span /><span /></div>
+              <span className="text-sm">Searching saved sources… {elapsed} s</span>
+              <button type="button" className="citation-pill" onClick={() => abortRef.current?.abort()}>Cancel</button>
             </div>
+            {elapsed > 20 && <p className="text-xs text-muted">The first answer can take a while while the model loads.</p>}
           </AssistantRow>
         )}
       </div>
 
-      <form onSubmit={(e) => { e.preventDefault(); send(input) }} className="space-y-2">
-        <label htmlFor="chat-input" className="sr-only">Your question</label>
-        <textarea
-          id="chat-input" rows={2} maxLength={500} value={input}
-          onChange={(e) => setInput(e.target.value)} onKeyDown={onKey}
-          placeholder="Type your question…"
-          className="w-full rounded-md border border-line bg-white p-3 text-base"
-        />
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-muted">Answers use only the saved sources shown. This assistant does not predict disasters or tell you whether to evacuate.</p>
-          <button type="submit" disabled={loading || !input.trim()}
-            className="min-h-11 shrink-0 rounded-md bg-brand px-5 font-bold text-white hover:bg-brand-dark disabled:opacity-50">
-            Ask
+      <div className="suggestions">
+        {SUGGESTIONS.map((prompt) => (
+          <button type="button" key={prompt} disabled={loading} onClick={() => send(prompt)}>
+            {prompt} <ArrowRight size={16} aria-hidden="true" />
           </button>
-        </div>
+        ))}
+      </div>
+      <div className="taglish-prompt">
+        <button type="button" className="taglish-button" disabled={loading} onClick={() => send(TAGLISH_PROMPT)}>
+          <span className="taglish-label">Try in Taglish:</span> “{TAGLISH_PROMPT}”
+          <ArrowRight size={14} aria-hidden="true" />
+        </button>
+      </div>
+      <form className="chat-form" onSubmit={(event) => { event.preventDefault(); send(input) }}>
+        <input id="chat-input" value={input} maxLength={500} onChange={(event) => setInput(event.target.value)}
+          placeholder="Ask a question..." aria-label="Ask Agilerto a question" />
+        <button type="submit" aria-label="Send question" disabled={loading || !input.trim()}><Send size={20} /></button>
       </form>
     </section>
   )

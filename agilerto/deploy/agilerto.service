@@ -1,0 +1,31 @@
+[Unit]
+Description=Agilerto offline disaster information assistant
+Documentation=file:///opt/agilerto/docs/DEPLOYMENT.md
+After=network.target ollama.service
+Wants=ollama.service
+
+[Service]
+Type=simple
+User=agilerto
+Group=agilerto
+WorkingDirectory=/opt/agilerto/backend
+EnvironmentFile=/etc/agilerto/agilerto.env
+
+# One worker only: the refresh scheduler and the chat rate limiter live inside the process.
+# --no-access-log keeps people's GPS coordinates (sent in the URL) out of the system log.
+ExecStart=/opt/agilerto/venv/bin/python -m uvicorn app.main:app --host ${HOST} --port ${PORT} --workers 1 --no-access-log
+
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+
+# The service may only write its own data folder, and may bind port 80 if you choose it.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/agilerto
+
+[Install]
+WantedBy=multi-user.target

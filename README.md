@@ -140,7 +140,6 @@ python eval_chat.py                                      # tries your real model
 
 - Sample facility and hotline data is unverified.
 - Each question is answered alone, with no conversation memory.
-- No news or advisories yet.
 - Weather is model data, not an official PAGASA forecast.
 - Answers can be slow on laptops without a GPU.
 

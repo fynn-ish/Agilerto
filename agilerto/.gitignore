@@ -9,4 +9,5 @@ backend/data/tiles/*.pmtiles.part
 backend/data/tiles/*.pmtiles.bak
 backend/tools/bin/
 backend/eval_results.csv
-
+release/
+wheels/

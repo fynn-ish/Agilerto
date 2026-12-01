@@ -23,7 +23,7 @@ Agilerto shows the nearest hospitals, evacuation centers, fire stations, and pol
 | 3 | AI chat with citations, guardrails, status badge | Done |
 | 4 | News and advisory ingestion | Done |
 | 5 | Offline map tiles (PMTiles) | Done |
-| 6 | Packaging and deployment | Planned |
+| 6 | Packaging and deployment | Done |
 
 ## Quick start
 
@@ -49,6 +49,21 @@ ollama pull llama3.2:3b
 ```
 
 For a single-server setup, run `npm run build` in `frontend`, then start uvicorn with `--host 0.0.0.0`. Phones on the same WiFi can open `http://<computer-ip>:8000`.
+
+## Deploy to a device
+
+Build a release on any computer with internet, copy it to the target device, and install. The device then starts Agilerto at boot and serves phones over WiFi, with no internet needed.
+
+```bash
+cd agilerto
+./deploy/build_release.sh                       # makes release/agilerto-<version>.tar.gz
+# on the device (Linux):
+tar xzf agilerto-<version>.tar.gz && cd agilerto-<version>
+sudo ./deploy/install.sh --install-ollama
+sudo ./deploy/setup_hotspot.sh                  # optional: the device creates its own WiFi
+```
+
+Windows laptop: `deploy\windows\install.ps1`. Full guide, checklist, and troubleshooting: [`agilerto/docs/DEPLOYMENT.md`](agilerto/docs/DEPLOYMENT.md).
 
 ## How it works
 

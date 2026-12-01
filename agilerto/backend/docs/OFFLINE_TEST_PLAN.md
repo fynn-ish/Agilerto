@@ -15,7 +15,7 @@ cd ..\frontend; npm install; npm run build  # the page the backend serves
 cd ..\backend; python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Open `http://localhost:8000` once while online and check that it looks right (the status line under the map should say **Offline map**).
+Open `http://localhost:8000` once while online. In **Find Help**, check that the status line under the map says **Offline map ready (PMTiles)**.
 
 ## A. Automated checks (no internet needed)
 
@@ -36,8 +36,8 @@ All tests should pass. If one fails, do not continue to the manual tests until i
 |---|---|---|
 | B1 | Reload the page | It loads. The page asks nothing from the internet |
 | B2 | Look at the map | The background is drawn (roads, water). The line under it says **Offline map** |
-| B3 | Click filters, change the radius, pick a city, tap the map | Markers and the list update. Distances are right |
-| B4 | Open **Conditions** | Badge says **Offline** with how old the data is. Weather, earthquakes, advisories, and news show their age. Anything older than the limit says it is old. Links say they need internet |
+| B3 | In **Find Help**, click filters, choose a 50 km radius, pick a city, and tap the map | Markers, the search radius circle, and the list update. Distances are right |
+| B4 | Open **Updates** | Badge says **Offline** with how old the data is. Weather, earthquakes, advisories, and news show their age. Anything older than the limit says it is old. Links say they need internet |
 | B5 | Ask: "Where is the nearest hospital?" | A cited answer. Sources listed. Footer says **Offline** |
 | B6 | Ask: "What should I do during an earthquake?" | The safety guide, cited |
 | B7 | Ask: "What's the weather now?" | Weather with its saved time and an **Offline** note |
@@ -53,9 +53,9 @@ All tests should pass. If one fails, do not continue to the manual tests until i
 
 | # | Do this | Expect |
 |---|---|---|
-| C1 | **Block one data source.** Stop the backend, then in PowerShell: `$env:GDACS_URL="http://127.0.0.1:9/"` and start it again. Run `python refresh.py --force --show` | One line says `FAILING advisories:gdacs`. Everything else is ok. The Conditions tab shows GDACS as **unavailable** with the reason, and keeps its older alerts with their age |
+| C1 | **Block one data source.** Stop the backend, then in PowerShell: `$env:GDACS_URL="http://127.0.0.1:9/"` and start it again. Run `python refresh.py --force --show` | One line says `FAILING advisories:gdacs`. Everything else is ok. **Updates → Advisories** shows GDACS as **unavailable** with the reason, and keeps its older alerts with their age |
 | C2 | Undo it: close the terminal (or `Remove-Item Env:GDACS_URL`), restart, refresh | GDACS recovers |
-| C3 | **Stop Ollama** (quit it from the system tray) | The chat badge says **AI not ready**. Questions still show the matching saved records. Emergencies and refusals still work |
+| C3 | **Stop Ollama** (quit it from the system tray) | The chat badge says **Saved records**. Questions still show the matching saved records. Emergencies and refusals still work |
 | C4 | **Remove the map file**: rename `data\tiles\calabarzon.pmtiles`, restart | The line under the map says **Online map** and explains why. Markers and lists still work |
 | C5 | Put a wrong file there (for example an old-schema file) | The line under the map explains that the file cannot be used. Nothing crashes |
 | C6 | **Make the saved data old:** note the "updated" age, wait, or stop refreshing for a few hours | Old data is labeled as old. It is never shown as current |

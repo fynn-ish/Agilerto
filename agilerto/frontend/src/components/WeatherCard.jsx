@@ -1,51 +1,62 @@
-import { dayLabel, round } from '../time'
-import Freshness from './Freshness'
+import { CloudSun, Droplets, Waves, Wind } from 'lucide-react'
+import { clock, dayLabel, round } from '../time'
+import SourceHealth from './SourceHealth'
 
-export default function WeatherCard({ weather, source, nowMs }) {
+export default function WeatherCard({ weather, source, nowMs, online }) {
+  const current = weather?.current
   return (
-    <article className="rounded-md border border-line bg-white p-4">
-      <h3 className="text-lg font-bold">Weather</h3>
-
-      {!weather ? (
-        <p className="pt-2">
-          {source?.has_data
-            ? 'No weather is saved for this location. Weather is stored for the monitored cities. Choose a city from the list.'
-            : 'No weather has been downloaded yet. Connect to the internet once, then tap Refresh.'}
-        </p>
-      ) : (
+    <article className="update-card weather-card">
+      <div className="update-card-header">
+        <h2 className="update-label mono">WEATHER</h2>
+        <span className={`severity-pill ${!online || weather?.stale ? 'offline' : 'normal'}`}>
+          {!weather ? 'UNAVAILABLE' : weather.stale ? 'STALE DATA' : online ? 'FORECAST' : 'SAVED DATA'}
+        </span>
+      </div>
+      {current ? (
         <>
-          <p className="text-sm text-muted">
-            {weather.area}{weather.distance_km >= 1 && <>, {weather.distance_km} km from you</>}
+          <div className="weather-body">
+            <div className="weather-main">
+              <CloudSun size={46} aria-hidden="true" />
+              <div>
+                <strong className="mono">{round(current.temp_c)}°C</strong>
+                <p>{current.condition}</p>
+              </div>
+            </div>
+            <div className="weather-stats">
+              <div><Wind size={18} /><span>Wind <strong className="mono">{round(current.wind_kph)} km/h</strong></span></div>
+              <div><Waves size={18} /><span>Humidity <strong className="mono">{round(current.humidity_pct)}%</strong></span></div>
+              <div><Droplets size={18} /><span>Rain now <strong className="mono">{round(current.rain_mm, 1)} mm</strong></span></div>
+            </div>
+          </div>
+          <p className="update-description">
+            {weather.area}{weather.distance_km >= 1 && ` · ${weather.distance_km} km away`} · Feels like {round(current.feels_like_c)}°C
           </p>
-          <p className="flex items-baseline gap-3 pt-1">
-            <span className="text-4xl font-bold tabular-nums">{round(weather.current.temp_c)}°C</span>
-            <span className="text-lg">{weather.current.condition}</span>
-          </p>
-          <p className="text-sm text-muted">Feels like {round(weather.current.feels_like_c)}°C</p>
-
-          <dl className="grid grid-cols-3 gap-2 pt-3 text-sm">
-            <div><dt className="text-muted">Rain now</dt><dd className="font-bold tabular-nums">{round(weather.current.rain_mm, 1)} mm</dd></div>
-            <div><dt className="text-muted">Wind</dt><dd className="font-bold tabular-nums">{round(weather.current.wind_kph)} km/h</dd></div>
-            <div><dt className="text-muted">Humidity</dt><dd className="font-bold tabular-nums">{round(weather.current.humidity_pct)}%</dd></div>
-          </dl>
-
-          <ul className="mt-3 divide-y divide-line border-t border-line">
-            {weather.daily.map((d, i) => (
-              <li key={d.date} className="py-2 text-sm">
-                <p><strong>{dayLabel(d.date, i)}</strong>, {d.condition}</p>
-                <p className="text-muted tabular-nums">
-                  {round(d.temp_min_c)} to {round(d.temp_max_c)}°C · rain chance {round(d.rain_chance_pct)}% · {round(d.rain_sum_mm, 1)} mm
-                </p>
-              </li>
-            ))}
-          </ul>
-
-          <Freshness fetchedAt={weather.fetched_at} stale={weather.stale} nowMs={nowMs} what="weather" />
-          <p className="pt-1 text-xs text-muted">
-            Forecast model data from Open-Meteo. It is not a PAGASA warning. Check PAGASA for official advisories.
-          </p>
+          {weather.daily?.length > 0 && (
+            <details className="update-details">
+              <summary>Daily forecast</summary>
+              <ul className="divide-y divide-line">
+                {weather.daily.map((day, index) => (
+                  <li key={day.date} className="py-2">
+                    <strong>{dayLabel(day.date, index)}</strong> · {day.condition}
+                    <br />{round(day.temp_min_c)} to {round(day.temp_max_c)}°C · {round(day.rain_chance_pct)}% rain chance · {round(day.rain_sum_mm, 1)} mm
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {weather.stale && <p className="facility-notice">Forecast data is old. Conditions may have changed.</p>}
         </>
+      ) : (
+        <p className="update-description">
+          {source?.has_data ? 'No forecast is saved near this location. Try a monitored city.' : 'No forecast has been downloaded yet.'}
+        </p>
       )}
+      {source?.last_error && (
+        <SourceHealth sources={[{
+          name: 'Open-Meteo', checked: true, failing: true, last_error: source.last_error, last_success_at: source.last_success_at,
+        }]} nowMs={nowMs} />
+      )}
+      <p className="update-meta mono">Open-Meteo forecast model{weather?.fetched_at && ` · Updated ${clock(weather.fetched_at)}`}. Check PAGASA for official warnings.</p>
     </article>
   )
 }

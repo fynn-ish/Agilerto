@@ -20,7 +20,7 @@ os.environ["DISABLE_SCHEDULER"] = "1"
 from fastapi.testclient import TestClient
 
 import get_tiles
-from app import config, tiles
+from app import config, connectivity, tiles
 from app.main import app
 from app.rag import llm
 from app.rag.llm import OllamaError
@@ -225,7 +225,12 @@ class NoInternetTripwire:
                 self.attempts.append(host)
             raise socket.gaierror("offline test: no internet")
 
-        self.patches = [mock.patch.object(socket, "create_connection", conn), mock.patch.object(socket, "getaddrinfo", info)]
+        # Simulate a disconnected probe after any cached result from earlier tests has expired.
+        self.patches = [
+            mock.patch.object(connectivity, "_cache", {"at": -1e9, "value": False}),
+            mock.patch.object(socket, "create_connection", conn),
+            mock.patch.object(socket, "getaddrinfo", info),
+        ]
         for p in self.patches:
             p.start()
         return self

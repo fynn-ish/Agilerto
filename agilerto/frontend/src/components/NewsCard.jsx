@@ -6,8 +6,8 @@ import SourceHealth from './SourceHealth'
 export default function NewsCard({ news, nowMs }) {
   const { items, total, days, has_data: hasData, stale, fetched_at: fetchedAt, sources } = news
   return (
-    <article className="rounded-md border border-line bg-white p-4">
-      <h3 className="text-lg font-bold">News</h3>
+    <article className="update-card">
+      <h2 className="update-label mono">DISASTER NEWS</h2>
       <p className="text-sm text-muted">Hazard-related headlines from the last {days} days. Stories about your area come first.</p>
 
       {!hasData ? (

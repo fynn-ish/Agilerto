@@ -128,9 +128,23 @@ The bundled CSV data is marked `verified=0` and is not approved for operational 
 The bundled CSV rows are **placeholders** marked `verified=0`. Before real use, follow [`DATA_MAINTENANCE.md`](agilerto/docs/DATA_MAINTENANCE.md):
 
 1. Optionally run `python import_osm.py --replace-samples` for a starting set of real facilities.
-2. Add the official evacuation center list and hotlines from your MDRRMO.
+2. Add the official evacuation center list and hotlines from your MDRRMO for each city or municipality you cover. Facilities outside Batangas City are still samples.
 3. Preview and apply edits with `python agilerto.py update-data` and `--apply`.
 4. Set `verified=1` only after checking an official source. `python agilerto.py validate-data --require-verified` lists what is left.
+
+## Data coverage and verification
+
+Not all data in the repository is verified. Check the `verified` column before relying on a record.
+
+| Data | Coverage | Status |
+|---|---|---|
+| Facilities in Batangas City | Researched and checked against official sources | Verified only where `verified=1` and the `source` names who checked it and when |
+| Facilities outside Batangas City | **Sample data** | Placeholders. Do not rely on them. Replace before real use |
+| Emergency hotlines | Collected from official sources | **Unverified until someone calls each number** |
+
+**Verifying a hotline.** Call or message the number and confirm that it reaches the named agency. Only then set `verified=1`, and write what you did in the `source` column, for example `Called by <name>, answered by Batangas City CDRRMO, <date>`. Numbers copied from a website, a news article, or a forwarded message stay `verified=0` until someone has called them.
+
+Unverified records still appear in the app, labeled as unverified, and the chat assistant says so when it cites one. See [`DATA_MAINTENANCE.md`](agilerto/docs/DATA_MAINTENANCE.md) for the full verification rule.
 
 ## Testing
 
@@ -157,7 +171,8 @@ The unit tests need no internet or Ollama. After deploying, run the acceptance t
 
 ## Known limitations
 
-- Sample facility and hotline data is unverified until you replace it.
+- Only some facilities in Batangas City are verified. Facilities outside Batangas City are sample data.
+- Emergency hotlines are unverified until each number has been called and confirmed.
 - Each question is answered alone, with no conversation memory.
 - Advisories cover GDACS and the PAGASA cyclone bulletin page only. Local LGU and NDRRMC advisories are not included.
 - PAGASA publishes no data feed, so its page is read directly and may break if the layout changes. For an active bulletin, only a link is saved.

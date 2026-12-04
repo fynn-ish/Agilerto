@@ -10,8 +10,8 @@ const areaKey = (entry) => (entry.area ?? '').trim().toLocaleLowerCase()
 
 export default function HotlinesDialog({ open, health, location, onClose }) {
   const [numbers, setNumbers] = useState([NATIONAL])
-  const [areaFilter, setAreaFilter] = useState({ locationLabel: location.label, selectedArea: location.label })
-  const filterArea = areaFilter.locationLabel === location.label ? areaFilter.selectedArea : location.label
+  const [areaFilter, setAreaFilter] = useState({ location, selectedArea: location.label })
+  const filterArea = areaFilter.location === location ? areaFilter.selectedArea : location.label
 
   useEffect(() => {
     let active = true
@@ -54,7 +54,7 @@ export default function HotlinesDialog({ open, health, location, onClose }) {
       <label className="hotline-location-filter" htmlFor="hotline-municipality">
         Filter by municipality
         <select id="hotline-municipality" value={filterArea}
-          onChange={(event) => setAreaFilter({ locationLabel: location.label, selectedArea: event.target.value })}>
+          onChange={(event) => setAreaFilter({ location, selectedArea: event.target.value })}>
           {availableAreas.map((area) => <option key={area} value={area}>{area}</option>)}
         </select>
       </label>
@@ -90,7 +90,11 @@ export default function HotlinesDialog({ open, health, location, onClose }) {
           </>
         )}
         {localNumbers.length === 0 && (
-          <p className="hotline-empty">No local hotline is listed for {filterArea} yet.</p>
+          <p className="hotline-empty">
+            {['map', 'gps'].includes(location.source) && filterArea === location.label
+              ? 'Choose the municipality for this location above to show local hotlines.'
+              : `No local hotline is listed for ${filterArea} yet.`}
+          </p>
         )}
       </div>
     </Modal>

@@ -11,7 +11,7 @@ DATA = Path(__file__).parent / "data"
 
 
 def read_csv(name: str):
-    with open(DATA / name, newline="", encoding="utf-8") as f:
+    with open(DATA / name, newline="", encoding="utf-8-sig") as f:   # utf-8-sig: Excel adds a BOM
         yield from csv.DictReader(f)
 
 
@@ -51,10 +51,37 @@ def seed(conn):
             {**r, "verified": int(r["verified"])},
         )
 
+# Facilities imported from OpenStreetMap (ref 'osm:...') live only in the database. The CSV files do not manage them,
+# so pruning never deletes them.
+PRUNE_KEEP_PREFIX = {"facilities": "osm:%"}
+TABLE_CSV = (("facilities", "facilities.csv"), ("emergency_numbers", "emergency_numbers.csv"),
+             ("safety_guides", "safety_guides.csv"))
+
+
+def prune(conn) -> dict:
+    """Delete rows that are no longer in the CSV files, so removing a row from a CSV removes it from the app."""
+    removed = {}
+    conn.execute("CREATE TEMP TABLE IF NOT EXISTS _keep_refs (ref TEXT PRIMARY KEY)")
+    for table, csv_name in TABLE_CSV:
+        conn.execute("DELETE FROM _keep_refs")
+        refs = [r["ref"] for r in read_csv(csv_name)]
+        if not refs:                    # an empty CSV is almost certainly a mistake: never wipe a table
+            print(f"  skipped pruning {table}: {csv_name} has no rows")
+            continue
+        conn.executemany("INSERT OR IGNORE INTO _keep_refs (ref) VALUES (?)", [(r,) for r in refs])
+        extra = ""
+        if table in PRUNE_KEEP_PREFIX:
+            extra = f" AND ref NOT LIKE '{PRUNE_KEEP_PREFIX[table]}'"
+        cur = conn.execute(f"DELETE FROM {table} WHERE ref NOT IN (SELECT ref FROM _keep_refs){extra}")
+        removed[table] = cur.rowcount
+    return removed
+
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--reset", action="store_true", help="delete the database before seeding")
+    ap.add_argument("--prune", action="store_true",
+                    help="also delete rows that are no longer in the CSV files (OpenStreetMap rows are kept)")
     args = ap.parse_args()
 
     if args.reset and DB_PATH.exists():
@@ -67,6 +94,9 @@ def main():
     try:
         with conn:                      # single transaction
             seed(conn)
+            if args.prune:
+                removed = prune(conn)
+                print(f"  pruned (no longer in the CSVs): {removed}")
             counts = rebuild_static_chunks(conn)
         print(f"Seeded {DB_PATH}")
         for t in ("facilities", "emergency_numbers", "safety_guides", "chunks"):

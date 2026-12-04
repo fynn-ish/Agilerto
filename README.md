@@ -111,7 +111,7 @@ Settings are in `backend/app/config.py`. The most useful environment variables:
 
 ## Replace the sample data
 
-The bundled CSV rows are **placeholders** marked `verified=0`. Before real use:
+The bundled CSV data is marked `verified=0` and is not approved for operational deployment; some facility rows are placeholders. Before real use:
 
 1. Run `python import_osm.py --replace-samples` for real facilities.
 2. Add the official evacuation center list from your MDRRMO to `data/facilities.csv`.

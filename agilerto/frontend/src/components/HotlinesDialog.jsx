@@ -3,7 +3,7 @@ import { Download, Phone, X } from 'lucide-react'
 import { fetchHotlines } from '../api'
 import Modal from './Modal'
 
-const NATIONAL = { agency: 'National Emergency Hotline', number: '911', verified: true }
+const NATIONAL = { agency: 'National Emergency Hotline', number: '911', verified: false }
 
 export default function HotlinesDialog({ open, health, onClose }) {
   const [numbers, setNumbers] = useState([NATIONAL])
@@ -43,7 +43,7 @@ export default function HotlinesDialog({ open, health, onClose }) {
             <div className="contact-info">
               <strong>{agency}</strong>
               <span className="contact-number mono">{number}</span>
-              {number !== '911' && !verified && <small className="text-muted">Unverified</small>}
+              {!verified && <small className="text-muted">Unverified</small>}
             </div>
             <a href={`tel:${number.replace(/[^\d+]/g, '')}`} aria-label={`Call ${agency} at ${number}`} className="call-button">
               <Phone size={16} /> <span>Call</span>

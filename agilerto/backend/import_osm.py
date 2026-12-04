@@ -64,7 +64,7 @@ def parse_elements(elements: list) -> list:
 def save(conn, rows: list, replace_samples: bool):
     with conn:
         if replace_samples and rows:
-            conn.execute("DELETE FROM facilities WHERE ref LIKE 'seed:%'")
+            conn.execute("DELETE FROM facilities WHERE ref LIKE 'seed:%' AND source LIKE 'SAMPLE%'")
         for r in rows:
             conn.execute(
                 """INSERT INTO facilities (ref,type,name,lat,lng,address,phone,capacity,source,verified)

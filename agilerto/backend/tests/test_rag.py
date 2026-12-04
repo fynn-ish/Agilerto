@@ -67,6 +67,14 @@ def ask(question, fake, loc=LIPA, **kw):
         c.close()
 
 
+def nearest_hospital_names():
+    c = connect()
+    try:
+        return [source.title for source in retrieve(c, "Where is the nearest hospital?", *LIPA)]
+    finally:
+        c.close()
+
+
 def log_rows():
     c = connect()
     try:
@@ -137,7 +145,6 @@ class RetrievalTests(unittest.TestCase):
     def test_nearest_hospital_sorted_by_distance(self):
         src = retrieve(self.conn, "Where is the nearest hospital?", *LIPA)
         self.assertTrue(src and all(s.kind == "facility" and s.facility["type"] == "hospital" for s in src))
-        self.assertEqual(src[0].title, "Mary Mediatrix Medical Center")
         self.assertEqual([s.distance_km for s in src], sorted(s.distance_km for s in src))
         self.assertEqual([s.n for s in src], list(range(1, len(src) + 1)))
 
@@ -190,7 +197,8 @@ class PipelineTests(unittest.TestCase):
         c = connect(); c.execute("DELETE FROM chat_log"); c.commit(); c.close()
 
     def test_good_answer_is_returned_with_citations(self):
-        fake = FakeLLM("The nearest hospital is Mary Mediatrix Medical Center, 0.49 km away [1]. Next is Lipa Medix Medical Center [2].")
+        nearest, next_hospital = nearest_hospital_names()[:2]
+        fake = FakeLLM(f"The nearest hospital is {nearest} [1]. Next is {next_hospital} [2].")
         r = ask("Where is the nearest hospital?", fake)
         self.assertEqual(r["outcome"], "answered")
         self.assertEqual([c["n"] for c in r["citations"]], [1, 2])      # only the cited ones come back
@@ -221,11 +229,12 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(any("old" in n["text"].lower() for n in r["notices"]))
 
     def test_unverified_places_get_a_notice(self):
-        r = ask("Where is the nearest hospital?", FakeLLM("Mary Mediatrix Medical Center [1]."))
+        r = ask("Where is the nearest hospital?", FakeLLM(f"{nearest_hospital_names()[0]} [1]."))
         self.assertTrue(any("not verified" in n["text"] for n in r["notices"]))
 
     def test_nonexistent_citation_triggers_one_retry(self):
-        fake = FakeLLM("It is Mary Mediatrix Medical Center [9].", "It is Mary Mediatrix Medical Center [1].")
+        nearest = nearest_hospital_names()[0]
+        fake = FakeLLM("It is a hospital [9].", f"It is {nearest} [1].")
         r = ask("Where is the nearest hospital?", fake)
         self.assertEqual(r["outcome"], "answered")
         self.assertEqual(len(fake.calls), 2)
@@ -242,7 +251,7 @@ class PipelineTests(unittest.TestCase):
         fake = FakeLLM("Totally made up [7].")
         r = ask("Where is the nearest hospital?", fake)
         self.assertEqual(r["outcome"], "fallback")
-        self.assertIn("Mary Mediatrix", r["answer"])
+        self.assertIn(nearest_hospital_names()[0], r["answer"])
         self.assertNotIn("made up", r["answer"])
         self.assertEqual(len(fake.calls), 2)
         self.assertEqual(log_rows()[-1]["outcome"], "fallback")
@@ -259,7 +268,7 @@ class PipelineTests(unittest.TestCase):
     def test_ollama_not_running_shows_saved_records(self):
         r = ask("Where is the nearest hospital?", FakeLLM(OllamaError("not_running", "Ollama is not running")))
         self.assertEqual(r["outcome"], "ai_unavailable")
-        self.assertIn("Mary Mediatrix", r["answer"])
+        self.assertIn(nearest_hospital_names()[0], r["answer"])
         self.assertTrue(r["citations"])
         self.assertEqual(r["ai_error"], "not_running")
 

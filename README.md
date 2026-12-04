@@ -124,6 +124,7 @@ Development settings are in `backend/app/config.py`. On a deployed device, edit 
 
 ## Replace the sample data
 
+The bundled CSV data is marked `verified=0` and is not approved for operational deployment; some facility rows are placeholders. Before real use:
 The bundled CSV rows are **placeholders** marked `verified=0`. Before real use, follow [`DATA_MAINTENANCE.md`](agilerto/docs/DATA_MAINTENANCE.md):
 
 1. Optionally run `python import_osm.py --replace-samples` for a starting set of real facilities.

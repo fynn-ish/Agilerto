@@ -11,3 +11,9 @@ backend/tools/bin/
 backend/eval_results.csv
 release/
 wheels/
+backups/
+logs/
+.agilerto/
+libs/
+data-edit/
+agilerto.json

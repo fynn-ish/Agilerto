@@ -2,3 +2,5 @@
 *.sh               text eol=lf
 *.service          text eol=lf
 *.env.example      text eol=lf
+# Windows batch files must keep Windows line endings.
+*.bat              text eol=crlf

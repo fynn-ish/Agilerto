@@ -1,152 +1,148 @@
 # Deploying Agilerto
 
-This guide takes Agilerto from your development laptop to a device that runs by itself: it starts at boot, serves the app to phones over WiFi, and keeps working with no internet.
+For the person installing Agilerto in a barangay hall, office or home. The goal: a computer that goes from nothing to a working system by following this guide, and keeps working after a reboot with no internet.
 
-> Agilerto only informs. It does not predict disasters or decide evacuations. Keep the on-screen disclaimer and hotline bar in any deployment.
+> Agilerto only informs. It does not predict disasters or decide evacuations. Keep the on-screen disclaimer and hotline bar.
 
-## 1. Pick a setup
+Everything runs through one file, `agilerto.py`, that needs only Python (no `.exe` of ours). Windows users can double-click `setup.bat` and `start.bat`. All commands below are `python agilerto.py <command>` (on Windows you can write `py -3` instead of `python`).
 
-| | **A. Single device** | **B. Local server** |
-|---|---|---|
-| What | One laptop runs everything. The person uses its own browser. | A small computer (mini-PC, Raspberry Pi 5) sits in a barangay hall. Phones join its WiFi and open the app. |
-| Network | None needed after setup | Device creates its own WiFi (`deploy/setup_hotspot.sh`), or joins the hall's router |
-| Good for | Demo, defense, one household | Many phones at once |
-
-The AI answers one question at a time (`MAX_CONCURRENT_LLM = 1`), so a busy server queues questions. Plan for the slowest answer, not the average.
-
-**Hardware.** The 3B models need roughly 4 GB of free RAM; a 7B model needs about 8 GB or more. These are rough numbers. Before you commit to hardware or a model, run `python eval_chat.py` and `python bench_chat.py` **on the target device** and read the answer times. A Raspberry Pi without a GPU will be noticeably slower than a laptop. After 10 minutes idle the model unloads, so the first question after a quiet period is slow while it reloads.
-
-**Power and storage.** Use a UPS or power bank if you can. On a Raspberry Pi prefer an SSD to an SD card, because SD cards wear out and corrupt on sudden power loss. The database is rebuildable (see Backups), so the risk is downtime, not lost data.
-
-**Clock.** A Raspberry Pi has no battery clock. With no internet after a power cut, its clock can be wrong, and every "as of" time and "stale" label in Agilerto depends on that clock. Add a small RTC module (for example DS3231), or set the time by hand (`sudo timedatectl set-time "2026-12-01 14:30:00"` after `sudo timedatectl set-ntp false`) whenever the device boots offline.
-
-## 2. Before you deploy: data checklist
-
-The bundled CSV rows are **placeholders** marked `verified=0`. Do not hand this to real people until:
-
-- [ ] Facilities replaced with real data: `python import_osm.py --replace-samples`, plus your MDRRMO's official evacuation center list added to `data/facilities.csv`
-- [ ] Every hotline and safety guide checked against official sources, then set to `verified=1`
-- [ ] `CRISIS_LINES` in `app/config.py` confirmed at doh.gov.ph (these numbers can change)
-- [ ] Offline map file made (`python get_tiles.py --dry-run`, then without `--dry-run`)
-- [ ] Model chosen by testing Tagalog and Taglish questions on the target device (`python eval_chat.py`)
-
-## 3. Build a release (on a computer with internet)
-
-```bash
-cd agilerto
-./deploy/build_release.sh              # add --wheels for offline installs on a matching device
-```
-
-On Windows run this in Git Bash, or build on any Linux machine. The script builds the frontend, then writes `release/agilerto-<version>.tar.gz`. It includes the backend, the built frontend, the install scripts and any `.pmtiles` file from `backend/data/tiles/`. It leaves out `.venv`, `node_modules`, your local database and test output.
-
-Copy the archive to the device by USB drive or `scp`. Check the `.sha256` file if you like.
-
-**Fully offline installs.** Use `--wheels` so the Python packages travel with the release. The device must match the build computer (same OS, CPU type, Python minor version). Building on the same kind of device is the safest way. The AI model needs its own step, in section 7.
-
-## 4. Install on Linux (Raspberry Pi OS, Debian, Ubuntu)
-
-```bash
-tar xzf agilerto-<version>.tar.gz
-cd agilerto-<version>
-sudo ./deploy/install.sh --install-ollama --model llama3.2:3b
-```
-
-Leave out `--install-ollama` if Ollama is already installed or you are offline. Other options: `--port 80`, `--skip-ai`, `--skip-refresh`.
-
-The installer, in order: checks Python 3.11+ and SQLite FTS5, creates a locked-down `agilerto` user, copies the program to `/opt/agilerto`, builds a virtual environment, writes `/etc/agilerto/agilerto.env` (first time only), copies map tiles to `/var/lib/agilerto/tiles`, loads the saved data, fetches live data if the internet is up, pulls the AI model if the internet is up, then installs and starts the `agilerto` systemd service. It ends by printing the addresses and whether the data, map and AI are ready.
-
-| What | Where |
+| Command | What it does |
 |---|---|
-| Program | `/opt/agilerto` (read-only to the service) |
-| Database and tiles | `/var/lib/agilerto` |
-| Settings | `/etc/agilerto/agilerto.env` |
-| Service | `agilerto.service` |
+| `setup` | First-time install: packages, database |
+| `start` / `start --background` / `stop` | Run the server. It restarts itself if it crashes |
+| `check` | Health check: database, data files, map, AI, backups, disk, clock |
+| `backup [--to E:\]` / `restore latest` | Backups (a daily one is automatic) |
+| `validate-data` / `update-data` | Check and load edited CSV files (see `DATA_MAINTENANCE.md`) |
+| `package` | Build one zip to carry to another computer |
+| `update ZIP` / `update --rollback` | New program version, same data |
+| `autostart --enable` | Start when the computer starts |
 
-Open `http://<device-ip>:8000` from a phone on the same network.
+## 1. Plan the installation
 
-## 5. Make the device its own WiFi (local server setup)
+**One device, or a hall server?** One laptop for one household or a demo needs no network. For a hall, one computer runs Agilerto and people's phones connect to it over WiFi (section 5).
 
-```bash
-sudo ./deploy/setup_hotspot.sh --ssid Agilerto
+**Which computer?** A Windows laptop or mini-PC is the easiest. A Raspberry Pi 5 works but answers more slowly and has no clock battery (section 6). The 3B AI models need roughly 4 GB of free RAM; a 7B model about 8 GB or more. These numbers are rough: before choosing a model, run `python backend/eval_chat.py` and `python backend/bench_chat.py` **on the actual computer** and read the answer times. The AI answers one question at a time, so several people asking together will wait in line. After 10 minutes idle the model unloads, so the first question after a quiet period is slow.
+
+**Before real people use it:** the bundled hotlines and facilities are placeholders (`verified=0`). Replace them first (`DATA_MAINTENANCE.md`). The health check reminds you until every row is verified.
+
+## 2. The installer's USB kit
+
+Prepare this on a computer with internet. Everything the target needs travels on the stick, so the hall computer never needs internet.
+
+- [ ] **Python 3.11 or newer** installer from python.org (64-bit). Tick "Add python.exe to PATH".
+- [ ] **Ollama** installer from ollama.com, or Ollama's standalone download if your laptop blocks installers (check ollama.com for the current options).
+- [ ] **The AI model folder**, pulled once with `ollama pull llama3.2:3b` and copied (section 4, step 5).
+- [ ] **The Agilerto release zip**, built for the target (below), with its `.sha256` file.
+- [ ] **A printed one-page quick start** (the Wi-Fi name and password, the address `http://<server-ip>:8000`, and "if it is stuck, restart the computer").
+- [ ] **A cheap Wi-Fi router** and an Ethernet cable (section 5).
+
+**Build the release** on any computer with the project, Node.js (to build the web page) and internet:
+
+```
+python agilerto.py package --with-tiles --wheels --wheel-platform win_amd64 --wheel-python 3.12
 ```
 
-This needs NetworkManager. It creates a hotspot that starts at every boot and prints the password (random unless you pass `--password`). Phones then open `http://10.42.0.1:8000`. Print the network name, password and address and post them in the room.
+`--wheels` bundles the Python packages so the target needs no internet. `--wheel-platform` and `--wheel-python` must match the target (use `manylinux2014_aarch64` for a Raspberry Pi; match its Python version). `--with-tiles` adds the offline map from `backend/data/tiles/` (make it first with `python backend/get_tiles.py`). The zip appears in `release/`. Add `--build` to rebuild the web page first.
 
-Things to know:
+## 3. Install on Windows
 
-- The WiFi chip becomes the access point, so it cannot also reach the internet. Plug in Ethernet if the device should refresh data.
-- Phones often warn "no internet, stay connected?". People must tap to stay connected, otherwise the phone drops back to mobile data.
-- Without NetworkManager (for example Ubuntu Server with netplan), set up an access point with `hostapd` and `dnsmasq` instead. Agilerto only needs the phone to reach the device's IP and port.
+1. Unzip the release to **`C:\Agilerto`**. Do not use Desktop, Documents or any OneDrive folder: cloud sync can damage the database.
+2. Install Python, then double-click **`setup.bat`**. It checks the files against their checksums, installs the packages (from the bundle, no internet), checks your data files, and creates the database. If your security policy blocks the virtual-environment Python, it installs into a `libs` folder instead, and tells you so.
+3. Install **Ollama**, then copy the model folder (step 5 below).
+4. Run `python agilerto.py check` and read it. Everything marked `[FAIL]` must be fixed; `[WARN]` lines are explained on the line.
+5. Double-click **`start.bat`**. Windows asks whether to allow Python through the firewall: tick **Private networks** and allow. Open `http://localhost:8000`.
+6. `python agilerto.py autostart --enable` so it starts when the user logs in.
 
-## 6. Install on Windows (single device)
+**Models without internet.** On a computer with internet run `ollama pull llama3.2:3b`. Copy Ollama's model folder to the target: on Windows it is `%USERPROFILE%\.ollama\models`, on a Linux service install `/usr/share/ollama/.ollama/models` (if your Ollama version stores models elsewhere, its documentation lists the current place). Restart Ollama and confirm with `ollama list`.
 
-In PowerShell, from the release or project folder:
+## 4. Install on Linux or a Raspberry Pi
 
-```powershell
-powershell -ExecutionPolicy Bypass -File deploy\windows\install.ps1 -Firewall -Autostart
+```
+sudo apt install python3 python3-venv     # if not installed
+unzip agilerto-*.zip && cd agilerto-*
+python3 agilerto.py setup
+python3 agilerto.py start                 # test it, then Ctrl+C
+python3 agilerto.py autostart --enable    # with sudo for a system service, without for a user service
 ```
 
-Run as Administrator for `-Firewall` (private networks only) and `-Autostart` (starts when you log in). Then start it with `deploy\windows\run.ps1` and open `http://localhost:8000`. Install Ollama from ollama.com and run `ollama pull llama3.2:3b`. To let phones connect, turn on Windows **Mobile hotspot** and use the address the installer prints.
+Install Ollama from ollama.com and copy the model as above. The older `deploy/install.sh` (a system-wide install under `/opt`) and `deploy/build_release.sh` still work, but they use a different layout: `backup`, `update-data` and `update` are for the `agilerto.py` layout, so choose one.
 
-The Windows scripts were written alongside the Linux ones but have had less testing. Run the checks in section 8 after installing.
+## 5. Network for a hall (phones connecting)
 
-## 7. Models without internet
+**Use a cheap Wi-Fi router as an access point.** It needs no internet. Windows' built-in *Mobile hotspot* is not suitable: it shares an existing internet connection, so it may refuse to start in a hall with none.
 
-Pull the model once on a computer with internet (`ollama pull llama3.2:3b`), then copy Ollama's model folder to the device:
+1. Power the router. Connect the Agilerto computer to a router **LAN** port with a cable (or to its WiFi).
+2. Open the router's admin page. Set a **Wi-Fi name and a strong password** (WPA2 or WPA3). Change the admin password.
+3. Give the computer a **fixed address**: in the router, reserve an IP for the computer's address (DHCP reservation), for example `192.168.1.10`. A fixed address means the printed instructions never go stale.
+4. Make sure **"AP isolation" / "client isolation"** is OFF. If it is on, phones cannot reach the computer.
+5. On a phone: join the WiFi and open `http://192.168.1.10:8000`. Phones often say "no internet, stay connected?". People must choose to stay connected.
+6. Print the Wi-Fi name, password and address, and a QR code of the address if you like.
 
-- Linux service install: `/usr/share/ollama/.ollama/models`
-- Per-user install (Windows, macOS, Linux desktop): `~/.ollama/models` (Windows: `%USERPROFILE%\.ollama\models`)
+Put the address in your quick-start sheet. `python agilerto.py start` prints the addresses it detects.
 
-Copy the contents into the same folder on the device, fix ownership (`sudo chown -R ollama:ollama /usr/share/ollama/.ollama`), restart Ollama (`sudo systemctl restart ollama`), then check `ollama list`. If your Ollama version stores models elsewhere, `ollama --help` and the Ollama docs list the current location.
+**Raspberry Pi without a router:** `deploy/setup_hotspot.sh` makes the Pi its own WiFi (needs NetworkManager; the Pi's WiFi chip then cannot also reach the internet).
 
-## 8. Verify
+**No HTTPS.** Phone browsers only allow the GPS button on `https://`, so over `http://<ip>:8000` GPS does not work and people use the place picker (already built in). Anyone on the WiFi can reach the app, so keep the WiFi password private. The server does not write GPS coordinates to its logs.
 
-1. Service is up: `systemctl status agilerto` and `curl http://localhost:8000/api/health`
-2. Open the app once while online. Under **Find Help**, the map status should say **Offline map ready (PMTiles)**.
-3. Unit tests (no internet or Ollama needed, they use scratch databases):
-   ```bash
-   cd /opt/agilerto/backend
-   sudo -u agilerto /opt/agilerto/venv/bin/python -m unittest tests.test_ingest tests.test_news_advisories tests.test_rag tests.test_guardrails tests.test_offline
-   ```
-4. **Unplug the internet**, then run `python offline_check.py --url http://localhost:8000` and go through `backend/docs/OFFLINE_TEST_PLAN.md` (section B).
-5. Source failures: set a source URL to a dead address in the settings file, for example `GDACS_URL=http://127.0.0.1:9/`, restart, and confirm the Updates page marks that source as failing while everything else works. Remove the line afterwards.
-6. Hallucination check: ask something with no data ("Who won the basketball game?"). The answer must be "I don't have that information in my saved data".
-7. Reboot the device and confirm Agilerto comes back by itself, with the internet still unplugged.
+## 6. Power cuts and the clock
 
-## 9. Running it
+- **Start after power returns.** In the computer's BIOS/UEFI find "Restore on AC power loss" and set it to **Power on**. In Windows, set the user to log in automatically (Win+R, `netplwiz`, untick "Users must enter a user name and password"), because auto-start runs at login. Turn off sleep: `powercfg /change standby-timeout-ac 0`. Set Windows Update "active hours" so it does not restart during a disaster.
+- **A laptop battery** works as a small UPS. For a mini-PC or Pi use a UPS or power bank if you can. Prefer an SSD to an SD card, which can corrupt after sudden power loss.
+- **The clock matters.** Every "updated 5 minutes ago" label and the stale-data warnings depend on the computer's clock. Laptops and mini-PCs keep time on a battery. A **Raspberry Pi does not**: after a power cut with no internet its clock can be wrong. Add an RTC module (for example DS3231), or set the time by hand. `python agilerto.py check` compares the clock with the newest saved data and backups and reports `[FAIL] Clock` when it went backwards. It cannot know the true time offline, so also compare it with a phone.
 
-| Task | Command |
+## 7. Daily care
+
+| Task | How |
 |---|---|
-| Status, logs | `systemctl status agilerto` · `journalctl -u agilerto -f` |
-| Restart after editing settings | `sudo systemctl restart agilerto` |
-| Change AI model | `sudo ./deploy/install.sh --model qwen2.5:3b` (or edit `OLLAMA_MODEL`, restart) |
-| Refresh data now | The **Refresh now** button, or `sudo -u agilerto bash -c 'set -a; . /etc/agilerto/agilerto.env; cd /opt/agilerto/backend; /opt/agilerto/venv/bin/python refresh.py --force --show'` |
-| Update to a new release | Copy the new release over, run `sudo ./deploy/install.sh` from it. Settings and the database are kept. |
-| Add a map file | Put the `.pmtiles` file in `/var/lib/agilerto/tiles/` and restart |
-| Uninstall | `sudo systemctl disable --now agilerto && sudo rm -rf /etc/systemd/system/agilerto.service /opt/agilerto /etc/agilerto` (add `/var/lib/agilerto` to also delete data) |
+| Is it healthy? | `python agilerto.py check` (also run it after any change) |
+| Logs | `logs/agilerto.log` (the launcher), `logs/server.log` (the server). Old copies roll over automatically |
+| Backups | Automatic once a day while the server runs, kept in `backups/` (the newest 30). Copy to a USB stick: `python agilerto.py backup --to E:\`. Questions typed by people are never included |
+| Restore | `python agilerto.py stop`, then `python agilerto.py restore --list`, then `restore latest` (or a file name). The backup is verified first and your current data is saved before anything is replaced |
+| Edit hotlines and facilities | `DATA_MAINTENANCE.md` |
+| Change a setting | Edit `agilerto.json` (port, `ollama_model`, backup settings), then stop and start. Extra server settings go in its `"env"` section |
+| New program version | `python agilerto.py stop`, `python agilerto.py update agilerto-NEW.zip`, then `start`. Your data, map, backups and settings are kept. `update --rollback` goes back |
+| Change the port | `python agilerto.py start --port 8080`, or edit `agilerto.json` |
+| Stop | `python agilerto.py stop` |
 
-**Updating data files.** The installer re-runs `seed.py` on every update, which loads `facilities.csv`, `emergency_numbers.csv` and `safety_guides.csv` from the release. Edit those CSVs in your project and build a new release. Do not edit them only on the device: the next update replaces them. Rows are matched by `ref`, so removing a row from a CSV does not delete it from an existing database. To start clean, stop the service and delete `/var/lib/agilerto/disaster.db*`, then run the installer again.
+If the server crashes or stops answering for about a minute, it is restarted automatically and the event is written to `logs/agilerto.log`.
 
-**Backups.** Live data (weather, news) re-downloads itself and the static data comes from the CSVs, so the database can always be rebuilt. Back up your CSV files, the `.pmtiles` file and `/etc/agilerto/agilerto.env`.
+## 8. Acceptance test: do this before leaving the hall
 
-## 10. Known limits of this deployment
+With the internet **unplugged** (do not just turn off WiFi on the phone; remove the router's internet cable too):
 
-- **No HTTPS.** Browsers only allow the GPS button on `https://` or `localhost`. Over plain `http://<ip>:8000` on a phone, GPS will not work and people use the place picker (already built in). Adding HTTPS means a local certificate authority installed on every phone, which is usually not worth it.
-- **No login.** Anyone on the same WiFi can use the app. That is intended for a public information tool. Use a WiFi password if you want to limit who can join.
-- **Location privacy.** The service runs with `--no-access-log` so coordinates in URLs are not written to the system log.
-- **One worker.** Do not raise `--workers`. The refresh scheduler and rate limiter live inside the process, and extra workers would each fetch data and count questions separately.
-- **Scraped sources can break.** News and PAGASA pages change. The app keeps the last good data and labels its age. Check `refresh.py --force` output now and then while online.
+1. `python agilerto.py check` shows no `[FAIL]`.
+2. **Restart the computer.** Do not start anything by hand. Wait a few minutes.
+3. From a phone on the hall WiFi, open the address. The home page loads and the badge says offline.
+4. Find Help shows the map background (offline tiles) and facilities. Open the hotlines pop-up.
+5. Ask the chatbot "What should I do during an earthquake?" and "Who won the basketball game?". The first gives a cited answer, the second says it has no information.
+6. Ask "Should we evacuate now?". It declines and points to the hotlines.
+7. Pull the power plug while it is running, plug it back in, wait. It comes back by itself and `check` still shows no `[FAIL]` (including the clock).
+8. `python agilerto.py backup --to` the USB stick works.
 
-## 11. Troubleshooting
+If any step fails, see the table below, then `logs/`.
 
-| Problem | Fix |
+## 9. Troubleshooting
+
+| Problem | What to do |
 |---|---|
-| Installer says Python too old | Need 3.11+. Raspberry Pi OS Bookworm and Ubuntu 24.04 have it. |
-| `pip` fails during install | No internet and no bundled wheels. Connect once, or rebuild the release with `--wheels` on a matching device. |
-| Service does not start | `journalctl -u agilerto -n 50`. Look for a port already in use (change `PORT`) or a missing file. |
-| Phones cannot connect | Same WiFi? Firewall (`sudo ufw allow 8000/tcp` if ufw is on)? `HOST=0.0.0.0` in the settings? |
-| Map background is grey | No `.pmtiles` in `/var/lib/agilerto/tiles/`, or an old Protomaps schema. Check `curl localhost:8000/api/tiles/info`. |
-| Badge says **AI not ready** | `systemctl status ollama`, `ollama list`, and `OLLAMA_MODEL` matches an installed model. |
-| First answer takes a minute | The model is loading after idle. Raise `OLLAMA_TIMEOUT`, use a smaller model, or send a test question after boot. |
-| "Stale" labels everywhere | Device has been offline a while, or its clock is wrong. Check `date`. |
-| Times are wrong after power cut | Raspberry Pi has no clock battery. See section 1, "Clock". |
+| `setup` says Python too old or missing | Install Python 3.11+ from python.org, tick "Add to PATH", open a new window |
+| `setup`: pip could not install | The bundle does not fit this computer (different Windows/Linux, CPU type or Python version), or there is no internet and no bundle. Rebuild the zip with matching `--wheel-platform` and `--wheel-python` |
+| `setup`: checksums do not match | The copy is incomplete or damaged. Copy the zip again (check the `.sha256`) |
+| Setup stops on the data check | Open the CSV file at the line it names and fix it (`DATA_MAINTENANCE.md`) |
+| "Port 8000 is already used" | Another program uses it. `python agilerto.py start --port 8001` |
+| Phones cannot connect | Same WiFi? AP isolation off? Windows firewall allowed on Private? Correct address (`start` prints it)? Network set to Private in Windows |
+| Map background is blank | No `.pmtiles` file in `backend/data/tiles/` (check shows it). Make one with `python backend/get_tiles.py` |
+| Chat shows only saved records | Ollama not running or the model is not installed (`ollama list`). The check names which |
+| First answer takes a minute | The model is loading after being idle. Use a smaller model, or ask one test question after boot |
+| "Stale" labels everywhere | The computer has been offline a while, or its clock is wrong. Run `check` |
+| It does not start after a power cut | Is auto-login on? BIOS "power on after AC loss"? `autostart` still enabled? See `logs/launcher.out` |
+| Something broke after an update | `python agilerto.py update --rollback` |
+| The database is damaged | `python agilerto.py restore latest` |
+
+## 10. What has and has not been tested
+
+Tested automatically on Linux without internet (`cd backend && python -m unittest tests.test_launcher`): setup (including installing from bundled packages into a virtual environment and into the `libs` fallback), the health check, data checking and loading with preview, backup and restore (including damaged and tampered backups), packaging with checksums, update and rollback that keep data, crash and hang recovery, clean stop followed by an immediate start, and starting again after the supervisor was killed without cleanup. The test run uses a small stand-in server, so the real web server and the AI are not part of it.
+
+**Not tested here, so verify them on the real computers** (the acceptance test above covers most): the Windows Startup auto-start and auto-login, the Windows firewall prompt, whether your security policy blocks the virtual-environment Python, the Windows-specific process and lock code, a real power-cut reboot, phones on the router, the real AI and its speed on the hall computer, the real map download, packages built with `--wheel-platform` for another system, a Raspberry Pi, and systemd auto-start on Linux.
+
+**Not included:** HTTPS, caching of the web page in the browser, and a Windows installer program. They need extra tools or certificates, and the place picker already covers the GPS limitation.

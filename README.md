@@ -23,7 +23,7 @@ Agilerto shows the nearest hospitals, evacuation centers, fire stations, and pol
 | 3 | AI chat with citations, guardrails, status badge | Done |
 | 4 | News and advisory ingestion | Done |
 | 5 | Offline map tiles (PMTiles) | Done |
-| 6 | Packaging and deployment | Done |
+| 6 | Packaging and deployment | Built; needs testing on the target computers |
 
 ## Quick start
 
@@ -52,18 +52,19 @@ For a single-server setup, run `npm run build` in `frontend`, then start uvicorn
 
 ## Deploy to a device
 
-Build a release on any computer with internet, copy it to the target device, and install. The device then starts Agilerto at boot and serves phones over WiFi, with no internet needed.
+Everything runs through one launcher, `agilerto.py`, which needs only Python (no `.exe`). On Windows, double-click `setup.bat`, then `start.bat`.
 
 ```bash
 cd agilerto
-./deploy/build_release.sh                       # makes release/agilerto-<version>.tar.gz
-# on the device (Linux):
-tar xzf agilerto-<version>.tar.gz && cd agilerto-<version>
-sudo ./deploy/install.sh --install-ollama
-sudo ./deploy/setup_hotspot.sh                  # optional: the device creates its own WiFi
+python agilerto.py package --with-tiles --wheels --wheel-platform win_amd64 --wheel-python 3.12   # build the zip
+# on the target computer, after unzipping:
+python agilerto.py setup            # packages + database (checks the release checksums)
+python agilerto.py check            # health check
+python agilerto.py start            # restarts itself if it crashes
+python agilerto.py autostart --enable
 ```
 
-Windows laptop: `deploy\windows\install.ps1`. Full guide, checklist, and troubleshooting: [`agilerto/docs/DEPLOYMENT.md`](agilerto/docs/DEPLOYMENT.md).
+Other commands: `stop`, `backup`, `restore`, `validate-data`, `update-data`, `update`. Guides: [`agilerto/docs/DEPLOYMENT.md`](agilerto/docs/DEPLOYMENT.md) for installers (USB kit, hall network, power cuts, acceptance test) and [`agilerto/docs/DATA_MAINTENANCE.md`](agilerto/docs/DATA_MAINTENANCE.md) for volunteers who edit hotlines and facilities in Excel.
 
 ## How it works
 
@@ -140,6 +141,7 @@ python eval_chat.py                                      # tries your real model
 
 - Sample facility and hotline data is unverified.
 - Each question is answered alone, with no conversation memory.
+- No news or advisories yet.
 - Weather is model data, not an official PAGASA forecast.
 - Answers can be slow on laptops without a GPU.
 

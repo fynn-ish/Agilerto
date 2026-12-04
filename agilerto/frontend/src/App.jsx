@@ -108,7 +108,7 @@ export default function App() {
         Agilerto provides disaster information from available sources. For emergencies, contact official
         responders and follow local authority instructions.
       </footer>
-      <HotlinesDialog open={hotlinesOpen} health={health} onClose={() => setHotlinesOpen(false)} />
+      <HotlinesDialog open={hotlinesOpen} health={health} location={location} onClose={() => setHotlinesOpen(false)} />
     </div>
   )
 }
